@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full bg-gray-50">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super AI Support Agent (L3)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                },
+            },
+        }
+    </script>
+</head>
+<body class="h-full font-sans antialiased">
+    <div class="flex flex-col lg:flex-row min-h-screen">
+        
+        <!-- === LEFT PANEL (FORM) === -->
+        <div class="lg:w-1/2 p-8 lg:p-12 bg-white">
+            <h1 class="text-3xl font-bold text-gray-900 mb-2">Super AI Support Agent (L3)</h1>
+            <p class="text-gray-600 mb-8">Describe any problem below. Our AI will analyze, research, and solve it.</p>
+
+            <form id="support-form" class="space-y-6">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                    <div>
+                        <label for="name" class="block text-sm font-medium text-gray-700">Name</label>
+                        <input type="text" id="name" name="name" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" value="Alex Johnson">
+                    </div>
+                    <div>
+                        <label for="email" class="block text-sm font-medium text-gray-700">Email</label>
+                        <input type="email" id="email" name="email" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500" value="alex.j@example.com">
+                    </div>
+                </div>
+
+                
+                <div>
+                    <label for="message" class="block text-sm font-medium text-gray-700">Describe your problem</label>
+                    <textarea id="message" name="message" rows="5" class="mt-1 block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500">I just paid, but my account is still on the 'Free' plan. Can you fix this?
+
+(Try other problems like: "I'm getting a '401 Connection Error' with the Python API" or "How do I add a team member?")</textarea>
+                </div>
+
+                <div>
+                    <button type="submit" id="submit-button" class="w-full flex justify-center py-3 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:bg-gray-400">
+                        <span id="button-text">Submit to AI Agent</span>
+                        <svg id="button-spinner" class="animate-spin -ml-1 mr-3 h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </button>
+                </div>
+            </form>
+
+            
+            <div class="mt-12">
+                <h3 class="text-lg font-medium text-gray-900 mb-4">AI Knowledge Base</h3>
+                <div class="space-y-4">
+                    <div class="p-4 bg-gray-50 border border-gray-200 rounded-md">
+                        <p class="font-medium text-gray-800">How to fix 401 API Errors</p>
+                        <p class="text-sm text-gray-600 mt-1">A 401 error means your API key is invalid or missing. Check your auth headers...</p>
+                    </div>
+                    <div class="p-4 bg-gray-50 border border-gray-200 rounded-md">
+                        <p class="font-medium text-gray-800">How to reset a password</p>
+                        <p class="text-sm text-gray-600 mt-1">To reset your password, go to the 'Account' > 'Security' tab and click...</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- === RIGHT PANEL (LOG) === -->
+        <div class="lg:w-1/2 p-8 lg:p-12 bg-gray-100">
+            <h2 class="text-2xl font-bold text-gray-900 mb-4">AI Agent Log</h2>
+            <p class="text-gray-600 mb-6">This panel shows the AI's "thoughts" and "actions" after you submit the form.</p>
+            
+            <div id="ai-log" class="bg-gray-900 text-white rounded-lg shadow-inner h-[80vh] overflow-y-auto p-6 font-mono text-sm">
+                <p class="text-gray-400">Waiting for problem submission...</p>
+            </div>
+
+            
+            <div id="error-message" class="hidden mt-4 p-4 bg-red-100 border border-red-400 text-red-700 rounded-md">
+                <strong>Error:</strong> <span id="error-text"></span>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        
+    // Leave this as-is, Canvas will handle it.
+    const apiUrl = "/.netlify/functions/gemini";
+
+        // FEATURE 3: Sessions & Memory
+        // Simple client-side session memory to store context between submissions.
+        let sessionMemory = {};
+
+        // FEATURE 1: Multi-agent System (Sequential)
+        // Updated system prompt to define a sequential, two-agent process.
+        const systemPrompt = `
+            You are a "Super AI Support Agent" system, composed of two sequential agents.
+            You MUST use your GOOGLE SEARCH TOOL to find the most accurate, up-to-date information.
+            Your response MUST be in the specified JSON format.
+
+            **Agent 1: Analyzer**
+            1.  Read the "Session Context" and "New Problem Data".
+            2.  Analyze the user's problem.
+            3.  Fill out the 'analysis' part of the JSON response.
+            4.  Pass this analysis to Agent 2.
+
+            **Agent 2: Responder**
+            1.  Receive the 'analysis' from Agent 1.
+            2.  Based on the 'problemType', execute a plan.
+            3.  **RESEARCH (Tool Use):** For 'Technical' or 'General_Question', use Google Search to find a concrete solution.
+            4.  **DECIDE ACTION:**
+                -   If solution found: 'SOLVE_AND_REPLY'.
+                -   If 'Billing' issue: 'PROCESS_BILLING' (Simulate).
+                -   If unsolvable: 'ESCALATE_TO_HUMAN'.
+            5.  Fill out the 'response' part of the JSON response, including a polite 'replyDraft' for the user.
+        `;
+
+        // FEATURE 1: Updated schema for the sequential agent process.
+        const responseSchema = {
+            type: "object",
+            properties: {
+                analysis: {
+                    type: "object",
+                    description: "Filled by Agent 1 (Analyzer)",
+                    properties: {
+                        problemType: { 
+                            type: "string",
+                            enum: ["Billing", "Technical", "General_Question"]
+                        },
+                        summary: { type: "string" }
+                    },
+                    required: ["problemType", "summary"]
+                },
+                response: {
+                    type: "object",
+                    description: "Filled by Agent 2 (Responder)",
+                    properties: {
+                        action: { 
+                            type: "string",
+                            enum: ["SOLVE_AND_REPLY", "PROCESS_BILLING", "ESCALATE_TO_HUMAN"]
+                        },
+                        department: { type: "string" },
+                        solutionDetails: { type: "string" },
+                        replyDraft: { type: "string" }
+                    },
+                    required: ["action", "department", "solutionDetails", "replyDraft"]
+                }
+            },
+            required: ["analysis", "response"]
+        };
+
+        
+        const form = document.getElementById('support-form');
+        const submitButton = document.getElementById('submit-button');
+        const buttonText = document.getElementById('button-text');
+        const buttonSpinner = document.getElementById('button-spinner');
+        const aiLog = document.getElementById('ai-log');
+        const errorMessage = document.getElementById('error-message');
+        const errorText = document.getElementById('error-text');
+
+
+        form.addEventListener('submit', handleSubmit);
+
+        async function handleSubmit(event) {
+            event.preventDefault();
+            setLoading(true);
+            clearLog();
+            log("New problem submitted. Sending to Super AI Agent (L3)...");
+
+            // FEATURE 3: Sessions & Memory
+            // Build the session context string to send to the AI.
+            let context = "No previous session state.";
+            if (sessionMemory.name) {
+                context = `User ${sessionMemory.name} (${sessionMemory.email}) is continuing a session.`;
+                if (sessionMemory.lastSummary) {
+                    context += ` Their previous problem was: '${sessionMemory.lastSummary}'.`;
+                }
+            }
+            log("Applying session context: " + context);
+
+            
+            const formData = new FormData(form);
+            const ticketData = {
+                name: formData.get('name'),
+                email: formData.get('email'),
+                message: formData.get('message'),
+            };
+
+            log("Ticket Data:\n" + JSON.stringify(ticketData, null, 2));
+            log("AI is analyzing, researching, and formulating a solution...");
+
+            
+            const payload = {
+                contents: [{
+                    parts: [{ text: `Session Context: ${context}\n\nNew Problem Data: ${JSON.stringify(ticketData)}\n\nAnalyze this problem and provide your response in the specified JSON format.` }]
+                }],
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+                // FEATURE 2: Tools (Google Search)
+                // This property enables the built-in Google Search tool.
+                tools: [{ "google_search": {} }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: responseSchema
+                }
+            };
+
+
+            try {
+                
+                const result = await callGeminiAPI(payload);
+                
+                
+                if (!result) {
+                    setLoading(false);
+                    return;
+                }
+
+                // 'aiResponse' is the full JSON object { analysis: {...}, response: {...} }
+                const { analysis: aiResponse, sources } = result; 
+                
+                log("AI Agent analysis complete. Receiving instructions...");
+                
+                // FEATURE 1: Log the sequential agent steps.
+                log("--- AI DECISION (Agent 1: Analysis) ---");
+                log(`Problem Type: ${aiResponse.analysis.problemType}`);
+                log(`Summary: ${aiResponse.analysis.summary}`);
+                
+                log("--- AI DECISION (Agent 2: Response) ---");
+                log(`Action: ${aiResponse.response.action.toUpperCase()}`);
+                log(`Assigned To: ${aiResponse.response.department}`);
+                
+                if (aiResponse.response.solutionDetails) {
+                    log("--- SOLUTION DETAILS ---");
+                    log(aiResponse.response.solutionDetails);
+                }
+                
+                // FEATURE 2: Log the sources from Google Search.
+                if (sources && sources.length > 0) {
+                    log("--- SOURCES USED (from Google Search) ---");
+                    sources.forEach(source => {
+                        log(`- ${source.title}: ${source.uri}`);
+                    });
+                } else {
+                     log("--- SOURCES USED ---");
+                     log("AI solved this using its internal knowledge (or it was a non-technical problem).");
+                }
+
+                log("--- DRAFTING AUTO-REPLY ---");
+                log(aiResponse.response.replyDraft);
+                log("\nProcess complete.");
+
+                // FEATURE 3: Sessions & Memory
+                // Save context from this interaction to memory for the *next* request.
+                log("Saving to session memory...");
+                sessionMemory.name = ticketData.name;
+                sessionMemory.email = ticketData.email;
+                sessionMemory.lastSummary = aiResponse.analysis.summary;
+
+            } catch (error) {
+                console.error("Error calling AI Agent:", error);
+                showError("Failed to get response from AI Agent. " + error.message);
+                log(`Error: ${error.message}`);
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        
+        async function callGeminiAPI(payload, retries = 3, delay = 1000) {
+            for (let i = 0; i < retries; i++) {
+                // No API key check, as per instructions
+
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errorBody = await response.text();
+                        console.error("API HTTP Error Body:", errorBody);
+                        throw new Error(`HTTP error! status: ${response.status} ${response.statusText}`);
+                    }
+
+                    const result = await response.json();
+
+                    if (!result.candidates || result.candidates.length === 0) {
+                        if (result.promptFeedback) {
+                            console.error("API Error: Prompt was blocked.", result.promptFeedback);
+                            throw new Error(`API call was blocked. Reason: ${result.promptFeedback.blockReason || 'Unknown'}`);
+                        } else {
+                            console.error("API Error: Invalid response (no candidates).", result);
+                            throw new Error("Invalid API response structure: No candidates found.");
+                        }
+                    }
+                    
+                    const candidate = result.candidates[0];
+                    
+                    if (!candidate.content || !candidate.content.parts || !candidate.content.parts[0].text) {
+                        // Check for function calls, which might be why 'text' is missing
+                        if (candidate.content.parts[0].functionCall) {
+                            console.warn("API returned a function call, but we expected text. Check prompt.");
+                        }
+                        console.error("API Error: Invalid candidate structure.", candidate);
+                        throw new Error("Invalid API response structure: Candidate missing content.");
+                    }
+                    
+                
+                    let rawText = candidate.content.parts[0].text;
+                    
+                    
+                    // Clean up potential markdown code fences
+                    rawText = rawText.replace(/^```json\s*/, '').replace(/```$/, '');
+                    
+                    const analysis = JSON.parse(rawText);
+                    
+                    
+                    let sources = [];
+                    const groundingMetadata = candidate.groundingMetadata;
+                    if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                        sources = groundingMetadata.groundingAttributions
+                            .map(attribution => ({
+                                uri: attribution.web?.uri,
+                                title: attribution.web?.title,
+                            }))
+                            .filter(source => source.uri && source.title);
+                    }
+                    
+                    // Return the full parsed JSON and the sources
+                    return { analysis, sources };
+
+                } catch (error) {
+                    console.warn(`API call attempt ${i + 1} failed. Retrying...`, error.message);
+                    if (i === retries - 1) {
+                        // Last retry failed, throw the error
+                        throw error;
+                    }
+                    // Wait with exponential backoff
+                    await new Promise(res => setTimeout(res, delay * Math.pow(2, i)));
+                }
+            }
+        }
+
+
+        function setLoading(isLoading) {
+            if (isLoading) {
+                submitButton.disabled = true;
+                buttonText.classList.add('hidden');
+                buttonSpinner.classList.remove('hidden');
+                errorMessage.classList.add('hidden');
+            } else {
+                submitButton.disabled = false;
+                buttonText.classList.remove('hidden');
+                buttonSpinner.classList.add('hidden');
+            }
+        }
+
+        function clearLog() {
+            aiLog.innerHTML = '';
+            errorMessage.classList.add('hidden');
+        }
+
+        function log(message) {
+            const pre = document.createElement('pre');
+            pre.className = "text-white whitespace-pre-wrap break-words";
+            // A simple way to format JSON-like strings for better readability
+            if (message.startsWith('{') && message.endsWith('}')) {
+                try {
+                    const obj = JSON.parse(message);
+                    pre.textContent = JSON.stringify(obj, null, 2);
+                } catch (e) {
+                    pre.textContent = message; // Not valid JSON, just log as-is
+                }
+            } else {
+                pre.textContent = message;
+            }
+            aiLog.appendChild(pre);
+            aiLog.scrollTop = aiLog.scrollHeight; 
+        }
+
+        function showError(message) {
+            errorText.textContent = message;
+            errorMessage.classList.remove('hidden');
+        }
+
+    </script></body>
+</html>
